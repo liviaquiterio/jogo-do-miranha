@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Spider-Battleship: Homem-Aranha vs Vilões</title>
+    <style>
+        body {
+            background: linear-gradient(to bottom, #000, #1a1a1a); /* Gradiente noturno */
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Arial Black', sans-serif;
+            color: #fff;
+        }
+        canvas {
+            border: 4px solid #ff0000; /* Borda vermelha temática */
+            box-shadow: 0 0 20px rgba(255, 0, 0, 0.8); /* Sombra glow */
+            border-radius: 10px;
+        }
+        #instructions {
+            position: absolute;
+            top: 20px;
+            color: #00bfff; /* Azul claro */
+            font-size: 20px;
+            text-align: center;
+            width: 100%;
+            text-shadow: 2px 2px 4px #ff0000; /* Sombra vermelha */
+            padding: 10px;
+            background: rgba(0, 0, 0, 0.6); /* Fundo semi-transparente */
+            border-radius: 5px;
+        }
+        #debug {
+            position: absolute;
+            bottom: 20px;
+            color: #fff;
+            font-size: 16px;
+            text-align: center;
+            width: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            padding: 5px;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.2/p5.min.js"></script>
+</head>
+<body>
+    <div id="instructions"></div>
+    <div id="debug"></div>
+    <script>
+        let GRID_SIZE = 10;
+        let CELL_SIZE = 50;
+        let MARGIN = 20;
+        let playerBoard, enemyBoard, playerVisibleBoard;
+        let playerShipsPlaced = false;
+        let currentShipIndex = 0;
+        let shipOrientation = 'v'; // Vertical por padrão
+        let turn = 'player';
+        let gameOver = false;
+        let winner = null;
+        let debugMessage = "Carregando jogo...";
+        const SHIP_SIZES = [5, 4, 3, 3, 2];
+        const PLAYER_SHIPS = ["Homem-Aranha", "Miles Morales", "Gwen Stacy", "Peter Parker", "Mary Jane"];
+        const ENEMY_SHIPS = ["Duende Verde", "Doutor Octopus", "Venom", "Electro", "Homem-Areia"];
+        let hitAnimation = 0;
+
+        function setup() {
+            createCanvas(1200, 800);
+            textAlign(CENTER, CENTER);
+            textSize(16);
+            playerBoard = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(0));
+            enemyBoard = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(0));
+            playerVisibleBoard = Array(GRID_SIZE).fill().map(() => Array(GRID_SIZE).fill(0));
+            placeEnemyShips();
+            debugMessage = "Jogo iniciado. Coloque seus navios!";
+        }
+
+        function placeEnemyShips() {
+            for (let size of SHIP_SIZES) {
+                let placed = false;
+                let attempts = 0;
+                while (!placed && attempts < 100) {
+                    let x = floor(random(GRID_SIZE));
+                    let y = floor(random(GRID_SIZE));
+                    let orientation = random(['h', 'v']);
+                    if (canPlaceShip(enemyBoard, x, y, size, orientation)) {
+                        placeShip(enemyBoard, x, y, size, orientation);
+                        placed = true;
+                    }
+                    attempts++;
+                }
+                if (!placed) debugMessage = "Erro ao posicionar navio inimigo!";
+            }
+            debugMessage = "Navios inimigos posicionados.";
+        }
+
+        function canPlaceShip(board, x, y, size, orientation) {
+            if (orientation === 'h') {
+                if (y + size > GRID_SIZE) return false;
+                for (let i = 0; i < size; i++) {
+                    if (board[x][y + i] !== 0) return false;
+                }
+            } else {
+                if (x + size > GRID_SIZE) return false;
+                for (let i = 0; i < size; i++) {
+                    if (board[x + i][y] !== 0) return false;
+                }
+            }
+            return true;
+        }
+
+        function placeShip(board, x, y, size, orientation) {
+            if (orientation === 'h') {
+                for (let i = 0; i < size; i++) board[x][y + i] = 1;
+            } else {
+                for (let i = 0; i < size; i++) board[x + i][y] = 1;
+            }
+        }
+
+        function drawBoard(board, xOffset, yOffset, hideShips = false, title = "") {
+            fill(255);
+            textSize(24);
+            text(title, xOffset + 250, yOffset - 30);
+            for (let i = 0; i < GRID_SIZE; i++) {
+                for (let j = 0; j < GRID_SIZE; j++) {
+                    let x = xOffset + j * CELL_SIZE;
+                    let y = yOffset + i * CELL_SIZE;
+                    stroke(255, 0, 0); // Grade vermelha
+                    fill(0, 0, 255, 100); // Células azuis semi-transparentes
+                    rect(x, y, CELL_SIZE, CELL_SIZE);
+                    if (hideShips) {
+                        if (board[i][j] === 2) {
+                            fill(0, 255, 0, hitAnimation); // Animação para hit
+                            ellipse(x + CELL_SIZE / 2, y + CELL_SIZE / 2, CELL_SIZE * 0.8); // Teia simulada
+                            fill(255);
+                            text("Web!", x + CELL_SIZE / 2, y + CELL_SIZE / 2);
+                        } else if (board[i][j] === 3) {
+                            fill(255, 255, 0, 200);
+                            ellipse(x + CELL_SIZE / 2, y + CELL_SIZE / 2, CELL_SIZE * 0.5); // Splash simulada
+                            fill(255);
+                            text("Miss", x + CELL_SIZE / 2, y + CELL_SIZE / 2);
+                        }
+                    } else {
+                        if (board[i][j] === 1) {
+                            fill(0, 0, 255); // Navio azul (Homem-Aranha)
+                            rect(x, y, CELL_SIZE, CELL_SIZE);
+                            fill(255, 0, 0);
+                            text("🕷️", x + CELL_SIZE / 2, y + CELL_SIZE / 2); // Emoji aranha
+                        } else if (board[i][j] === 2) {
+                            fill(0, 255, 0, hitAnimation);
+                            ellipse(x + CELL_SIZE / 2, y + CELL_SIZE / 2, CELL_SIZE * 0.8);
+                            fill(255, 0, 0);
+                            text("Hit!", x + CELL_SIZE / 2, y + CELL_SIZE / 2);
+                        } else if (board[i][j] === 3) {
+                            fill(255, 255, 0, 200);
+                            ellipse(x + CELL_SIZE / 2, y + CELL_SIZE / 2, CELL_SIZE * 0.5);
+                            fill(255);
+                            text("Miss", x + CELL_SIZE / 2, y + CELL_SIZE / 2);
+                        }
+                    }
+                }
+            }
+        }
+
+        function draw() {
+            background(0); // Fundo preto para estabilidade
+            drawBoard(playerBoard, MARGIN, 100, false, "Seu Time: Homem-Aranha");
+            drawBoard(playerVisibleBoard, width / 2 + MARGIN, 100, true, "Vilões Inimigos");
+            
+            let instrDiv = document.getElementById('instructions');
+            if (!playerShipsPlaced) {
+                instrDiv.innerHTML = `Coloque ${PLAYER_SHIPS[currentShipIndex]} (tamanho ${SHIP_SIZES[currentShipIndex]}). Clique no tabuleiro à esquerda. Pressione 'R' para rotacionar (${shipOrientation === 'h' ? 'Horizontal' : 'Vertical'})`;
+            } else if (!gameOver) {
+                instrDiv.innerHTML = turn === 'player' ? "Sua vez! Clique no tabuleiro inimigo para atacar." : "Vilões atacando...";
+            } else {
+                instrDiv.innerHTML = `${winner} Venceu! Recarregue a página para jogar novamente.`;
+            }
+            
+            document.getElementById('debug').innerHTML = debugMessage;
+            if (hitAnimation > 0) hitAnimation -= 10; // Diminui animação
+            
+            if (playerShipsPlaced && turn === 'enemy' && !gameOver) {
+                enemyTurn();
+                turn = 'player';
+                debugMessage = "Turno do inimigo concluído.";
+            }
+        }
+
+        function mousePressed() {
+            if (gameOver) return;
+            let mx = mouseX;
+            let my = mouseY;
+            
+            if (!playerShipsPlaced) {
+                let gridX = floor((my - 100) / CELL_SIZE);
+                let gridY = floor((mx - MARGIN) / CELL_SIZE);
+                if (gridX >= 0 && gridX < GRID_SIZE && gridY >= 0 && gridY < GRID_SIZE && mx < width / 2) {
+                    let size = SHIP_SIZES[currentShipIndex];
+                    if (canPlaceShip(playerBoard, gridX, gridY, size, shipOrientation)) {
+                        placeShip(playerBoard, gridX, gridY, size, shipOrientation);
+                        currentShipIndex++;
+                        debugMessage = `Navio ${PLAYER_SHIPS[currentShipIndex - 1]} colocado.`;
+                        if (currentShipIndex === SHIP_SIZES.length) {
+                            playerShipsPlaced = true;
+                            debugMessage = "Todos os navios colocados. Sua vez!";
+                        }
+                    } else {
+                        debugMessage = "Posição inválida para o navio!";
+                    }
+                }
+            } else if (turn === 'player') {
+                let gridX = floor((my - 100) / CELL_SIZE);
+                let gridY = floor((mx - (width / 2 + MARGIN)) / CELL_SIZE);
+                if (gridX >= 0 && gridX < GRID_SIZE && gridY >= 0 && gridY < GRID_SIZE) {
+                    if (playerVisibleBoard[gridX][gridY] === 0) {
+                        if (enemyBoard[gridX][gridY] === 1) {
+                            playerVisibleBoard[gridX][gridY] = 2;
+                            enemyBoard[gridX][gridY] = 2;
+                            hitAnimation = 255;
+                            debugMessage = "Acerto! Você atingiu um vilão!";
+                            if (checkWin(enemyBoard)) {
+                                gameOver = true;
+                                winner = "Homem-Aranha";
+                                debugMessage = "Homem-Aranha venceu!";
+                            }
+                        } else {
+                            playerVisibleBoard[gridX][gridY] = 3;
+                            debugMessage = "Erro! Você perdeu o tiro.";
+                        }
+                        turn = 'enemy';
+                    } else {
+                        debugMessage = "Já atirou nessa posição!";
+                    }
+                }
+            }
+        }
+
+        function keyPressed() {
+            if (!playerShipsPlaced && (key === 'r' || key === 'R')) {
+                shipOrientation = shipOrientation === 'h' ? 'v' : 'h';
+                debugMessage = `Rotacionado para ${shipOrientation === 'h' ? 'Horizontal' : 'Vertical'}.`;
+            }
+        }
+
+        function checkWin(board) {
+            for (let row of board) {
+                if (row.includes(1)) return false;
+            }
+            return true;
+        }
+
+        function enemyTurn() {
+            let attempts = 0;
+            while (true && attempts < 100) {
+                let x = floor(random(GRID_SIZE));
+                let y = floor(random(GRID_SIZE));
+                if (playerBoard[x][y] !== 2 && playerBoard[x][y] !== 3) {
+                    if (playerBoard[x][y] === 1) {
+                        playerBoard[x][y] = 2;
+                        hitAnimation = 255;
+                        debugMessage = "Vilões acertaram seu navio!";
+                        if (checkWin(playerBoard)) {
+                            gameOver = true;
+                            winner = "Vilões";
+                            debugMessage = "Vilões venceram!";
+                        }
+                    } else {
+                        playerBoard[x][y] = 3;
+                        debugMessage = "Vilões erraram o tiro.";
+                    }
+                    break;
+                }
+                attempts++;
+            }
+        }
+    </script>
+</body>
+</html>
